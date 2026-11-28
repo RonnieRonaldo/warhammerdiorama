@@ -11,6 +11,6 @@ for (const entry of readdirSync('.', { withFileTypes: true })) {
     cpSync(entry.name, join(output, entry.name));
   }
 }
-for (const directory of ['assets', 'diorama-zum-ausdrucken']) {
+for (const directory of ['assets', 'diorama-zum-ausdrucken', 'en']) {
   cpSync(directory, join(output, directory), { recursive: true });
 }
