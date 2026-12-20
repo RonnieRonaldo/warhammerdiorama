@@ -6,6 +6,7 @@
   const storage = 'gothic-cathedral-order';
   let sdk;
   let order;
+  let checkoutId;
   let generation = 0;
   try { order = localStorage.getItem(storage); } catch {}
   function remember(id) {
@@ -49,12 +50,18 @@
         try {
           Paddle.Initialize({token:'live_f00f057219b942b447b36572119', eventCallback(event) {
             if (event.name === 'checkout.completed') {
-              remember(event.data.transaction_id);
+              const id = event.data?.transaction_id || checkoutId;
+              if (!/^txn_[a-z0-9]{26}$/.test(id || '')) {
+                message.textContent = 'Zahlung abgeschlossen. Bitte kontaktiere uns mit deinem Paddle-Beleg, falls der Download fehlt.';
+                return;
+              }
+              remember(id);
               Paddle.Checkout.close();
               document.querySelector('#paket').scrollIntoView();
               check();
             }
-            if (event.name === 'checkout.loaded' && !order) remember(event.data.transaction_id);
+            if (event.name === 'checkout.loaded') checkoutId = event.data?.transaction_id;
+            if (event.name === 'checkout.closed') checkoutId = null;
           }});
           resolve();
         } catch (error) { reject(error); }
@@ -76,6 +83,7 @@
       if (!access.confirmed) access = await session();
       if (!access.confirmed) throw Error();
       await loadCheckout();
+      checkoutId = null;
       Paddle.Checkout.open({items:[{priceId:'pri_01m7mh8dhsxcgybhgx4k7jecc4',quantity:1}],customData:{order_binding:access.binding},settings:{locale:'de',displayMode:'overlay'}});
       message.textContent = '';
     } catch {
