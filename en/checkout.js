@@ -6,10 +6,13 @@
   const storage = 'gothic-cathedral-order';
   let sdk;
   let order;
+  // Keep the open checkout separate from the last completed purchase.
+  let checkoutId;
+  const valid = id => typeof id === 'string' && /^txn_[a-z0-9]{26}$/.test(id);
   let generation = 0;
   try { order = localStorage.getItem(storage); } catch {}
   function remember(id) {
-    if (!/^txn_[a-z0-9]{26}$/.test(id || '')) return;
+    if (!valid(id)) return;
     order = id;
     try { localStorage.setItem(storage,id); } catch {}
   }
@@ -49,12 +52,19 @@
         try {
           Paddle.Initialize({token:'live_f00f057219b942b447b36572119', eventCallback(event) {
             if (event.name === 'checkout.completed') {
-              remember(event.data.transaction_id);
+              const id = event.data?.transaction_id || checkoutId;
+              checkoutId = null;
+              if (!valid(id)) {
+                message.textContent = 'Payment completed. If your download is missing, contact us with your Paddle receipt. Please do not pay again.';
+                return;
+              }
+              remember(id);
               Paddle.Checkout.close();
               document.querySelector('#paket').scrollIntoView();
               check();
             }
-            if (event.name === 'checkout.loaded' && !order) remember(event.data.transaction_id);
+            if (event.name === 'checkout.loaded') checkoutId = event.data?.transaction_id;
+            if (event.name === 'checkout.closed') checkoutId = null;
           }});
           resolve();
         } catch (error) { reject(error); }
@@ -76,6 +86,7 @@
       if (!access.confirmed) access = await session();
       if (!access.confirmed) throw Error();
       await loadCheckout();
+      checkoutId = null;
       Paddle.Checkout.open({items:[{priceId:'pri_01m7mh8dhsxcgybhgx4k7jecc4',quantity:1}],customData:{order_binding:access.binding},settings:{locale:'en',displayMode:'overlay'}});
       message.textContent = '';
     } catch {
